@@ -20,6 +20,7 @@ let activePayload = null;
 let activeChartMode = 'day';
 let liveTimer = null;
 let liveRequestId = 0;
+let analysisRequestId = 0;
 let activeMarketStatus = null;
 
 function getInitialTheme() {
@@ -592,6 +593,7 @@ function renderResults(payload) {
 }
 
 async function analyze(symbol) {
+  const requestId = ++analysisRequestId;
   hideSuggestions();
   stopLiveChart();
   setState('loading');
@@ -600,6 +602,7 @@ async function analyze(symbol) {
   try {
     const response = await fetch(`/api/analyze?symbol=${encodeURIComponent(symbol)}`);
     const payload = await response.json();
+    if (requestId !== analysisRequestId) return;
     if (!response.ok) {
       const matches = Array.isArray(payload.matches)
         ? payload.matches.slice(0, 5).map((match) => `${match.name} (${match.symbol})`).join(', ')
@@ -609,11 +612,14 @@ async function analyze(symbol) {
     renderResults(payload);
     setState('results');
   } catch (error) {
+    if (requestId !== analysisRequestId) return;
     elements.errorMessage.textContent = error.message;
     setState('error');
   } finally {
-    button.disabled = false;
-    button.querySelector('span').textContent = '분석 시작';
+    if (requestId === analysisRequestId) {
+      button.disabled = false;
+      button.querySelector('span').textContent = '분석 시작';
+    }
   }
 }
 
