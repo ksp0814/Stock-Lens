@@ -83,6 +83,19 @@
         </form>
       </section>
 
+      <section class="watchlist-section panel" aria-labelledby="watchlist-title">
+        <div class="watchlist-heading">
+          <div>
+            <p class="eyebrow">WATCHLIST / 02</p>
+            <h2 id="watchlist-title">저장 종목</h2>
+          </div>
+          <span id="watchlist-count" class="data-badge">0개</span>
+        </div>
+        <p id="watchlist-empty" class="watchlist-empty">저장한 종목이 없습니다.</p>
+        <ul id="watchlist-items" class="watchlist-list" aria-labelledby="watchlist-title"></ul>
+        <p id="watchlist-status" class="watchlist-status" role="status" aria-live="polite"></p>
+      </section>
+
       <section id="analysis" class="analysis-section" aria-labelledby="analysis-title" aria-live="polite" aria-busy="false">
         <div id="empty-state" class="empty-state">
           <span class="empty-index" aria-hidden="true">01</span>
@@ -115,6 +128,7 @@
             <div>
               <p class="eyebrow">분석 결과 / 01</p>
               <h2><span id="result-symbol">AAPL.US</span></h2>
+              <button id="watchlist-save-button" class="watchlist-save-button" type="button">관심 종목 저장</button>
             </div>
             <p class="as-of">기준일 <strong id="as-of-date">—</strong><br /><span id="source-label">토스증권 일별 종가</span></p>
           </div>

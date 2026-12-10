@@ -9,6 +9,11 @@ const loadingState = document.querySelector('#loading-state');
 const errorState = document.querySelector('#error-state');
 const results = document.querySelector('#results');
 const suggestionBox = document.querySelector('#symbol-suggestions');
+const watchlistItems = document.querySelector('#watchlist-items');
+const watchlistEmpty = document.querySelector('#watchlist-empty');
+const watchlistCount = document.querySelector('#watchlist-count');
+const watchlistStatus = document.querySelector('#watchlist-status');
+const watchlistSaveButton = document.querySelector('#watchlist-save-button');
 const themeOptions = document.querySelectorAll('[data-theme-choice]');
 const chartTabs = document.querySelectorAll('[data-chart-mode]');
 let suggestionTimer;
@@ -22,6 +27,122 @@ let liveTimer = null;
 let liveRequestId = 0;
 let analysisRequestId = 0;
 let activeMarketStatus = null;
+const WATCHLIST_STORAGE_KEY = 'stock-lens-watchlist';
+const WATCHLIST_SYMBOL_PATTERN = /^[a-z0-9][a-z0-9._-]{0,19}$/i;
+
+function canonicalWatchlistSymbol(value) {
+  if (typeof value !== 'string') return null;
+  const symbol = value.trim().toLowerCase();
+  return WATCHLIST_SYMBOL_PATTERN.test(symbol) ? symbol : null;
+}
+
+function loadWatchlist() {
+  try {
+    const saved = localStorage.getItem(WATCHLIST_STORAGE_KEY);
+    if (!saved) return [];
+    const parsed = JSON.parse(saved);
+    if (!Array.isArray(parsed)) return [];
+
+    const seen = new Set();
+    return parsed.flatMap((entry) => {
+      if (!entry || typeof entry !== 'object') return [];
+      const symbol = canonicalWatchlistSymbol(entry.symbol);
+      if (!symbol || seen.has(symbol)) return [];
+      seen.add(symbol);
+      const name = typeof entry.name === 'string' && entry.name.trim()
+        ? entry.name.trim()
+        : symbol.toUpperCase();
+      return [{ symbol, name }];
+    });
+  } catch {
+    // Invalid stored JSON or unavailable localStorage must not break the page.
+    return [];
+  }
+}
+
+const watchlist = loadWatchlist();
+
+function persistWatchlist() {
+  try {
+    localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(watchlist));
+    return true;
+  } catch {
+    // Keep the current page usable when browser persistence is unavailable.
+    return false;
+  }
+}
+
+function renderWatchlist() {
+  watchlistCount.textContent = `${watchlist.length}개`;
+  watchlistEmpty.hidden = watchlist.length > 0;
+  watchlistItems.replaceChildren(...watchlist.map((entry) => {
+    const item = document.createElement('li');
+    const selectButton = document.createElement('button');
+    const label = document.createElement('span');
+    const symbol = document.createElement('small');
+    const removeButton = document.createElement('button');
+
+    item.className = 'watchlist-item';
+    selectButton.type = 'button';
+    selectButton.className = 'watchlist-select';
+    selectButton.setAttribute('aria-label', `${entry.name} (${entry.symbol.toUpperCase()}) 분석`);
+    label.textContent = entry.name;
+    symbol.textContent = entry.symbol.toUpperCase();
+    selectButton.append(label, symbol);
+    selectButton.addEventListener('click', () => {
+      input.value = entry.symbol;
+      analyze(entry.symbol);
+    });
+
+    removeButton.type = 'button';
+    removeButton.className = 'watchlist-remove';
+    removeButton.textContent = '삭제';
+    removeButton.setAttribute('aria-label', `${entry.name} (${entry.symbol.toUpperCase()}) 관심 종목에서 삭제`);
+    removeButton.addEventListener('click', () => removeWatchlistSymbol(entry.symbol));
+
+    item.append(selectButton, removeButton);
+    return item;
+  }));
+  updateWatchlistSaveButton();
+}
+
+function updateWatchlistSaveButton() {
+  if (!activePayload) return;
+  const symbol = canonicalWatchlistSymbol(activePayload.symbol);
+  const isSaved = watchlist.some((entry) => entry.symbol === symbol);
+  watchlistSaveButton.textContent = isSaved ? '저장됨' : '관심 종목 저장';
+  watchlistSaveButton.classList.toggle('is-saved', isSaved);
+}
+
+function saveCurrentSymbol() {
+  if (!activePayload) return;
+  const symbol = canonicalWatchlistSymbol(activePayload.symbol);
+  if (!symbol) return;
+  if (watchlist.some((entry) => entry.symbol === symbol)) {
+    watchlistStatus.textContent = '이미 저장된 종목입니다.';
+    return;
+  }
+
+  const name = typeof activePayload.name === 'string' && activePayload.name.trim()
+    ? activePayload.name.trim()
+    : symbol.toUpperCase();
+  watchlist.unshift({ symbol, name });
+  renderWatchlist();
+  watchlistStatus.textContent = persistWatchlist()
+    ? `${name} 종목을 저장했습니다.`
+    : '브라우저 저장소를 사용할 수 없어 새로고침 후 목록이 유지되지 않을 수 있습니다.';
+}
+
+function removeWatchlistSymbol(value) {
+  const symbol = canonicalWatchlistSymbol(value);
+  const index = watchlist.findIndex((entry) => entry.symbol === symbol);
+  if (index < 0) return;
+  const [removed] = watchlist.splice(index, 1);
+  renderWatchlist();
+  watchlistStatus.textContent = persistWatchlist()
+    ? `${removed.name} 종목을 목록에서 삭제했습니다.`
+    : '브라우저 저장소를 사용할 수 없어 삭제 내용이 새로고침 후 반영되지 않을 수 있습니다.';
+}
 
 function getInitialTheme() {
   try {
@@ -585,6 +706,7 @@ function renderResults(payload) {
   elements.asOfDate.textContent = asOf;
   elements.sourceLabel.textContent = `${source} 분석 대기`;
   activePayload = payload;
+  updateWatchlistSaveButton();
   activeMarketStatus = null;
   renderMarketStatus({ status: 'unknown', label: '시장 상태 확인 중' });
   renderDailyMetrics(data, source);
@@ -635,6 +757,9 @@ form.addEventListener('submit', (event) => {
   }
   analyze(symbol);
 });
+
+watchlistSaveButton.addEventListener('click', saveCurrentSymbol);
+renderWatchlist();
 
 input.addEventListener('input', () => {
   clearTimeout(suggestionTimer);
